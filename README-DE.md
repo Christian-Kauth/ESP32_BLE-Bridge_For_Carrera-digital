@@ -1,211 +1,290 @@
-# Carrera ESP32 BLE-UART-Bridge v2
+# 🏁 Carrera ESP32 BLE Bridge
 
-Inoffizieller Bluetooth-Low-Energy-Adapter für Carrera Digital 132/124,
-Control Unit 30352. Ziel: die PC-UNIT-Schnittstelle kabellos mit RaceHubOS
-1.37.0 verbinden. Die Firmware ist eigenständig, basiert auf dem in deinem
-RaceHubOS-Quellcode implementierten GATT-Protokoll und ist kein offizieller
-Carrera AppConnect.
+**DIY Bluetooth Low Energy adapter for Carrera Digital 132/124 and RaceHubOS.**
 
-## Hardware
+Ein selbst gebauter, kabelloser Adapter für die Carrera Control Unit (30352). Ein ESP32 DevKit V4 verbindet die PC-UNIT-Schnittstelle der Rennbahn über Bluetooth Low Energy (BLE) mit [RaceHubOS](https://github.com/AnselmeSDR/RaceHubOS).
 
-- ESP32 DevKit V4 mit klassischem ESP32-WROOM-32.
-- Zwei Kanäle eines geeigneten 3,3-V-/5-V-Logikpegelwandlers.
-- Drei verifizierte Signalanschlüsse der Carrera-PC-UNIT-Buchse (TX, RX, GND).
-  Verwende dieselben drei Signaladern, mit denen der FT232 bereits funktioniert.
-- USB-Kabel zum Flashen und USB-Netzteil/Powerbank für den späteren kabellosen Betrieb.
+Die Firmware stellt die von RaceHubOS erwartete BLE-GATT-Schnittstelle bereit und übersetzt die Kommunikation auf die serielle UART-Schnittstelle der Carrera Control Unit. Ein offizieller Carrera AppConnect-Adapter und eine WLAN-Konfiguration sind dafür nicht erforderlich.
 
-**Wichtig:** Die physische Pinbelegung der PC-UNIT-Buchse wurde nicht vor Ort
-gemessen. Verlasse dich deshalb auf die bereits funktionierende Verkabelung des
-FT232, nicht auf eine möglicherweise gespiegelte Steckerzeichnung. Die
-PC-UNIT-Buchse führt auch eine höhere Versorgungsspannung (Digital 132 ca. 14,8 V,
-Digital 124 ca. 18 V). Diese darf keinesfalls zum ESP32, Pegelwandler oder zu
-einem UART-Signal geführt werden. ESP32-GPIOs sind nicht 5-V-tolerant.
+> **Version 2 — erfolgreich getestet:** Physische Carrera Digital 132 Control Unit 30352 (Firmware 8339), ESP32 DevKit V4, RaceHubOS 1.37.0 und Ubuntu 26.04. Digital 124 ist ebenfalls Zielsystem, wurde mit diesem Aufbau aber noch nicht separat getestet.
 
-GPIO25 (RX) und GPIO26 (TX) sind die in deinem Aufbau bestätigten UART-Pins.
-Die vorherigen GPIO16/17 werden nicht mehr verwendet.
+## ✨ Features
 
-## Anschluss
+- Kabellose Verbindung zwischen RaceHubOS und Carrera Control Unit über BLE.
+- Bidirektionale Kommunikation über UART2 mit 19200 Baud.
+- Weiterleitung der CU-Telegramme für Live-Rundenzeiten, Rennstatus und unterstützte Kontrollbefehle.
+- Firmware-Versionsabfrage und UART-Diagnose beim Start.
+- Validierung von Versions-, Status- und Timertelegrammen sowie Prüfungen der unterstützten Befehle.
+- Separate Bestätigung der Advertising-Konfiguration und des BLE-Starts.
+- Erneutes Advertising nach Verbindungsverlust.
+- Kompilierung und Flashen mit VS Code / PlatformIO.
 
-Schalte die Control Unit aus und trenne den bisherigen USB-UART-Adapter
-vollständig von der CU, bevor du den neuen ESP32 anschließt.
+Die eigentliche Rennverwaltung, Rundenzeitberechnung, Speicherung und Anzeige übernimmt RaceHubOS. Die Firmware ist eine Kommunikations-Bridge, kein eigenständiges Rennmanagementsystem.
 
-    Carrera CU         Levelshifter                 ESP32 DevKit V4
-    (5-V-UART)           HV    LV                   (3,3-V-UART)
+## 🔧 Benötigte Hardware
 
-    TX (Ausgang)  -----> HV1   LV1  -------------> GPIO25 (RX2)
-    RX (Eingang)  <----- HV2   LV2  <------------- GPIO26 (TX2)
-
-    GND           ------ GND -- GND -------------- GND
-                         HV  <--- geregelte 5 V
-                               LV  <------------- 3V3
-
-Der Kanal HV1/LV1 befördert die CU-Daten zum ESP32, HV2/LV2 die ESP-Daten
-zur CU. Alle Masseanschlüsse müssen verbunden sein.
-
-    Pegelwandler HV = 5-V-Referenz der vom USB gespeisten Elektronik
-    Pegelwandler LV = ESP32-Pin 3V3
-
-Falls dein DevKit bei USB-Versorgung einen 5V/VIN-Pin mit nachgemessenen
-ca. 5 V bereitstellt, kann dieser als HV-Referenz dienen. Andernfalls verwende
-eine geeignete geregelte 5-V-Quelle für den Wandler mit gemeinsamer Masse.
-Verbinde keine Versorgungspins der CU mit dem DevKit. Versorge das DevKit
-für diesen ersten Aufbau separat über USB. Es wird kein FT232 mehr zwischen
-CU und ESP32 benötigt.
-
-## VS Code / PlatformIO
-
-1. ZIP entpacken und den enthaltenen Projektordner
-   Carrera-ESP32-BLE-Bridge in VS Code öffnen (Datei > Ordner öffnen).
-2. PlatformIO IDE installieren, falls noch nicht vorhanden.
-3. ESP32 über USB anschließen, die CU dabei zunächst ausschalten.
-4. Über PlatformIO > Project Tasks > esp32dev > General > Build kompilieren.
-5. Mit Upload flashen (oder in der PlatformIO-Statusleiste rechts neben dem
-   Build-Häkchen den Upload-Pfeil nutzen).
-6. Monitor öffnen und die CU einschalten. Ein Reset am ESP32 (EN-Taste) startet
-   den Firmwaretest erneut. Alternativ im Monitor v und Enter senden, solange
-   kein BLE-Client verbunden ist.
-
-   Monitor: 115200 baud. UART zur Control Unit: 19200 baud, 8N1.
-
-Terminalalternative in der PlatformIO-Umgebung:
-
-    pio run
-    pio run -t upload
-    pio device monitor -b 115200
-
-Beispielausgabe bei erfolgreicher CU-Abfrage (Firmware nur als Beispiel):
-
-    === Carrera ESP32 BLE-UART bridge v2 ===
-    [UART] 19200 baud, 8N1, RX GPIO25, TX GPIO26
-    [USB] Type v to recheck CU firmware (BLE disconnected); a for BLE status.
-    [CU TX] "0$
-    [CU] Firmware: 8339 (UART OK)
-    [BLE] Advertising payload confirmed (GAP status=0)
-    [BLE] Scan response confirmed (GAP status=0)
-    [BLE] Advertising START confirmed (GAP status=0)
-    [BLE] Advertising CONFIRMED: Control_Unit | MAC XX:XX:XX:XX:XX:XX
-
-Die Version stammt von deiner CU; sie ist nicht fest vorgegeben. Die Bridge
-sendet beim Start nur eine Versionsabfrage. Wenn die CU erst nach dem ESP
-eingeschaltet wird, kann die erste Abfrage scheitern; mit v erneut prüfen.
-Das BLE-Gerät soll auch bei fehlender UART-Antwort werben. Erst nach gültiger
-Firmware-Antwort ist die Verbindung zur CU selbst bestätigt.
-
-Mit v2 werden Advertising-Paket, Scan-Response und Werbestart einzeln vom
-BLE-Controller bestätigt. "GAP status=0" bedeutet Erfolg der jeweiligen
-Operation, aber noch keinen Nachweis dafür, dass ein Scan das Funksignal
-empfängt. Bei Fehlern erscheinen Statuscode oder Timeout. Sende a im Monitor
-für die letzten drei BLE-Statuscodes sowie den Verbindungszustand.
-
-## In RaceHubOS verbinden
-
-1. Aktuelle USB-Verbindung in RaceHubOS trennen; FT232 von der CU entfernen.
-2. ESP32 anschließen und den erfolgreichen Firmwaretest kontrollieren.
-3. Sicherstellen, dass Bluetooth am Ubuntu-PC aktiv ist. Der ESP32 muss sich
-   in seiner Bluetooth-Reichweite befinden.
-4. RaceHubOS > Einstellungen > Geräte > Suchen.
-5. Den neuen Eintrag Control Unit mit der BLE-MAC-Adresse auswählen
-   (NICHT den gespeicherten USB-Eintrag /dev/ttyUSB0).
-6. Verbinden. Der Monitor zeigt "[BLE] Client connected." RaceHubOS beginnt
-   mit Polling; unten sollten die aktuellen CU-Zustände erscheinen.
-7. Freies Training starten. Die physische START-Taste der CU funktioniert
-   weiterhin. Wie bei der kabelgebundenen Lösung die erste Zieldurchfahrt
-   als Referenz abwarten.
-
-Der bereits installierte USB-Patch kann bestehen bleiben; er ist für BLE
-nicht erforderlich. Weder WLAN-Zugangsdaten noch eine weitere Änderung am
-RaceHubOS-Backend werden für diese Variante benötigt.
-
-Erste Tests mit je einem Fahrzeug und losgelassenen Gasreglern durchführen.
-Die Bridge erlaubt normale RaceHubOS-Steuerbefehle (Start, Reset, Speed,
-Brake, Fuel usw.), aber keine CU-Firmwareupdates. Sie sendet keine von
-RaceHubOS unabhängigen Fahrbefehle.
-
-## Bluetooth und Sicherheit
-
-Die Adapterkennung Control_Unit ist absichtlich identisch mit der von
-RaceHubOS erwarteten Gerätekennung. Es handelt sich dennoch um einen
-Eigenbau. Es ist nur ein BLE-Client gleichzeitig vorgesehen. Die
-Benachrichtigungs-Characteristic benutzt das übliche CCCD (0x2902).
-Keine Bluetooth-Kopplung/Passworteingabe erforderlich. Wie beim üblichen
-AppConnect-Protokoll sind die Befehle in diesem ersten Aufbau nicht
-durch eine individuelle Authentifizierung geschützt: Betreibe den
-Adapter nur im vertrauten Umfeld und schalte ihn bei Nichtgebrauch aus.
-Bei einem BLE-Abbruch beginnt das Advertising erneut; RaceHubOS kann wieder
-verbinden. Der Adapter stoppt Fahrzeuge bei Verbindungsverlust nicht
-automatisch; bei Bedarf die Control Unit physisch bedienen.
-
-## Fehlersuche
-
-| Monitor / RaceHubOS | Nächster Schritt |
+| Bauteil | Beschreibung |
 | --- | --- |
-| No valid firmware reply; RX bytes: 0 | GPIO25/26, gekreuzte TX/RX-Verbindung, CU-Stromversorgung, gemeinsame Masse und Pegel prüfen |
-| RX bytes > 0, aber keine gültige Version | Signalpegel, Masse und Anschluss prüfen; die laufende FT232-Verbindung ist die Referenz |
-| CU Firmware: ... (UART OK), aber kein Gerät im RaceHubOS-Scan | BLE am Ubuntu-PC prüfen und Geräte erneut suchen; ESP32 nah am PC betreiben |
-| BLE verbunden, CU-Kommandos laufen in Timeout | CU-UART und Monitorprotokoll prüfen; ggf. BLE-Verbindung trennen und v senden |
-| PIO Upload scheitert | USB-Datenkabel, Port und Rechte prüfen; bei Bedarf BOOT beim Verbindungsaufbau gedrückt halten |
+| ESP32 DevKit V4 | Klassischer ESP32 (ESP32-WROOM-32), PlatformIO-Board `esp32dev` |
+| Logikpegelwandler | Zwei geeignete Kanäle zwischen den jeweiligen UART-Signalpegeln (z. B. 5 V und 3,3 V) |
+| Carrera Control Unit | Digital 132/124, CU 30352 mit PC-UNIT-Schnittstelle |
+| Verbindungskabel | Verifizierte CU-Signalanschlüsse TX, RX und GND |
+| USB-Datenkabel | Stromversorgung und Programmierung des ESP32 |
+| USB-Netzteil oder Powerbank | Optionale getrennte Versorgung für den kabellosen Betrieb |
 
-Ubuntu-Diagnose:
+## 🔌 Verdrahtung
 
-    bluetoothctl show
-    bluetoothctl --timeout 15 scan on
-    bluetoothctl scan off
+```text
+RaceHubOS / PC                       ESP32 DevKit V4
+┌───────────────┐     BLE GATT      ┌───────────────┐
+│   Live Timing │ ◄────────────────►│   BLE Server  │
+└───────────────┘                    └───────┬───────┘
+                                           │ UART2
+                                   ┌───────┴───────┐
+                                   │  Levelshifter │
+                                   └───────┬───────┘
+                                           │ PC-UNIT
+                                   ┌───────┴───────┐
+                                   │  Carrera CU   │
+                                   └───────────────┘
+```
 
-Auf dem Handy mit einem BLE-Scanner wie nRF Connect for Mobile nach
-Control_Unit suchen; normale Bluetooth-Einstellungen sind dafür nicht immer
-geeignet. Nicht koppeln, sondern zunächst nur scannen.
+### UART-Pinbelegung
 
-Wenn nötig, vor dem eigenen Scan den Scan in RaceHubOS beenden. Im
-RaceHubOS-Ausgabeterminal sind auch Fehler des BLE-Backends sichtbar. Wenn das
-Linux-Backend keine BLE-Rechte hat, zunächst den konkreten Fehler prüfen.
+Die folgenden Pins wurden im funktionierenden Aufbau verwendet:
 
-## Protokoll und Projektaufbau
+| Carrera Control Unit | HV-Seite | LV-Seite | ESP32 DevKit V4 |
+| --- | --- | --- | --- |
+| TX (Ausgang) | HV1 | LV1 | **GPIO25 – RX2** |
+| RX (Eingang) | HV2 | LV2 | **GPIO26 – TX2** |
+| GND | GND | GND | GND |
 
-    packages/backend/src/services/ble.js (RaceHubOS)
-              ⇅ BLE GATT
-    ESP32: write/write-no-response -> FIFO -> UART2
-           notify <- UART2 Antwort <- Prüfsummenprüfung
-              ⇅ 19200 baud, 8N1
-    Carrera CU 30352
+Bei einem verifizierten 5-V-UART-Anschluss:
 
-    Name:       Control_Unit
-    Service:    39df7777-b1b4-b90b-57f1-7144ae4e4a6a
-    Write:      39df8888-b1b4-b90b-57f1-7144ae4e4a6a
-    Notify:     39df9999-b1b4-b90b-57f1-7144ae4e4a6a
+```text
+Carrera CU             Levelshifter             ESP32
+TX (Ausgang) ────────► HV1     LV1 ────────────► GPIO25 (RX)
+RX (Eingang) ◄──────── HV2     LV2 ◄──────────── GPIO26 (TX)
+GND ────────────────── GND ─── GND ───────────── GND
+                       HV      LV
+                       ▲       ▲
+               geregelte 5 V  3V3 (ESP32)
+```
 
-RaceHubOS sendet die logischen Befehlsdaten ohne UART-Start-/Endzeichen.
-Die Bridge rahmt jeden UART-Befehl mit ASCII 0x22 (Anführungszeichen) und
-0x24 (Dollarzeichen). Eine Antwort wird vollständig bis Dollar oder Hash
-eingelesen; die BLE-Benachrichtigung enthält das Antworttelegramm samt
-Befehlsbuchstaben, jedoch ohne Endzeichen. Genau diese Form verarbeitet der
-vorhandene BLE-Parser von RaceHubOS direkt. Der UART-Treiber prüft Version,
-Status- und Timertelegramme (Länge und Prüfsumme). ACKs werden weitergereicht,
-nicht erfunden. Bei Timeout wird kein falscher Erfolg zurückgemeldet.
+HV benötigt eine zum CU-Signalpegel passende, geregelte Referenzspannung; LV wird mit 3,3 V vom ESP32 verbunden. Wenn der USB-versorgte DevKit einen nachgemessenen 5-V-/VIN-Ausgang bereitstellt, kann dieser als HV-Referenz dienen. Alle Masseanschlüsse müssen verbunden sein.
 
-    platformio.ini             Board, Toolchain, Pins, Monitor
-    src/main.cpp               BLE-Server, UART2, Queue, Firmwaretest
-    include/bridge_protocol.h  UART-Framing, Prüfsummen, Streamdecoder
-    tests/protocol_test.cpp     Host-Test ohne ESP32 oder CU
+> [!WARNING]
+> **Keine Versorgungsspannung aus der Carrera-PC-UNIT-Buchse direkt an den ESP32 anschließen!** Die Buchse kann eine höhere Versorgungsspannung führen, und die GPIOs des ESP32 sind nicht 5-V-tolerant. Die obige Tabelle beschreibt Signale, keine mechanische Pinbelegung der Buchse. Pinbelegung und Signalpegel vor dem Anschluss verifizieren. CU ausschalten und den vorherigen USB-UART-Adapter vollständig trennen, bevor die Bridge angeschlossen wird. Den ESP32 zunächst separat über USB versorgen.
 
-Für ausführliche UART-Polling-Logs BRIDGE_VERBOSE_POLL im platformio.ini
-auf 1 setzen und erneut flashen. Normalerweise ist es 0, damit der Monitor
-nicht durch Statusabfragen überflutet wird.
+### UART-Einstellungen
 
-Hostseitiger Test (optional, Linux mit g++):
+| Parameter | Wert |
+| --- | --- |
+| Baudrate | 19200 Baud |
+| Datenformat | 8N1 |
+| Flusssteuerung | Keine |
+| RX | GPIO25 |
+| TX | GPIO26 |
+| USB-Serial-Monitor | 115200 Baud |
 
-    g++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/protocol_test.cpp -o protocol_test
-    ./protocol_test
+## 🚀 Firmware installieren
 
-Referenzen: der bereitgestellte RaceHubOS-Quellcode (services/ble.js,
-services/protocol.js), https://github.com/tkem/carreralib und
-https://www.redlichelectronics.de/pc-unit.html.
+1. Dieses GitHub-Repository über **Code → Download ZIP** herunterladen oder mit Git klonen.
+2. Den Projektordner mit `platformio.ini` in VS Code öffnen.
+3. Die Erweiterung **PlatformIO IDE** installieren.
+4. Den ESP32 über ein USB-Datenkabel anschließen. Die CU zunächst ausschalten.
+5. In PlatformIO **Build** und anschließend **Upload** ausführen.
+6. Den Serial Monitor mit 115200 Baud öffnen, die CU einschalten und mit der EN-Taste einen Reset auslösen.
 
-Build-Verifikation: PlatformIO Core 6.2.0, espressif32 6.10.0, Board esp32dev,
-Arduino-ESP32 2.x: erfolgreich kompiliert. RAM: 39.132 B (11,9 %), Flash:
-1.131.045 B (86,3 % der Standard-App-Partition). Der C++-Hosttest für UART-Telegramme, Prüfsummen, ACKs
-und fragmentierte Antworten war erfolgreich. Hardware- und BLE-Funktest
-der Version 2 stehen noch aus.
+### PlatformIO-Konfiguration
 
-Dieses Projekt ist für RaceHubOS 1.37.0 und den klassischen ESP32 ausgelegt.
-Ein eigener Test mit deiner physischen CU und deinem ESP32 ist erforderlich;
-andere Rennprogramme und andere ESP32-Chips wurden nicht verifiziert.
+```ini
+[env:esp32dev]
+platform = espressif32@6.10.0
+board = esp32dev
+framework = arduino
+monitor_speed = 115200
+upload_speed = 460800
+build_flags =
+    -D CARRERA_RX_PIN=25
+    -D CARRERA_TX_PIN=26
+    -D BRIDGE_VERBOSE_POLL=0
+    -D CORE_DEBUG_LEVEL=1
+```
+
+Die Bibliotheken für Bluetooth LE sind im verwendeten Arduino-ESP32-Framework enthalten. Es wird keine zusätzliche BLE-Bibliothek benötigt. Die Plattformversion ist für einen reproduzierbaren Build festgelegt.
+
+### Alternativ über das Terminal
+
+Im PlatformIO-Terminal des Projektordners:
+
+```bash
+pio run
+pio run -t upload
+pio device monitor -b 115200
+```
+
+## 📋 Beispielausgabe im Serial Monitor
+
+```text
+=== Carrera ESP32 BLE-UART bridge v2 ===
+[UART] 19200 baud, 8N1, RX GPIO25, TX GPIO26
+[USB] Type v to recheck CU firmware (BLE disconnected); a for BLE status.
+[CU TX] "0$
+[CU] Firmware: 8339 (UART OK)
+[BLE] Advertising payload confirmed (GAP status=0)
+[BLE] Scan response confirmed (GAP status=0)
+[BLE] Advertising START confirmed (GAP status=0)
+[BLE] Advertising CONFIRMED: Control_Unit | MAC XX:XX:XX:XX:XX:XX
+```
+
+`8339` ist die Firmwareversion der getesteten CU, kein fest vorgegebener Wert. Die MAC-Adresse hängt vom ESP32 ab.
+
+**Serielle Diagnosebefehle:**
+
+| Eingabe | Beschreibung |
+| --- | --- |
+| `v` | CU-Firmware erneut abfragen (nur bei getrennter BLE-Verbindung) |
+| `a` | BLE-Verbindungszustand und letzte Advertising-Statuscodes anzeigen |
+
+Mit `BRIDGE_VERBOSE_POLL=1` in `platformio.ini` können nach erneutem Flashen zusätzliche UART-Polling-Ausgaben aktiviert werden.
+
+## 📡 Mit RaceHubOS verbinden
+
+Die Bridge nutzt die bestehende BLE-Unterstützung von **RaceHubOS 1.37.0**. Der zusätzliche USB-UART-Patch in unserem RaceHubOS-Fork ist für BLE nicht erforderlich und kann parallel installiert bleiben.
+
+1. Eine ggf. aktive CU-USB-Verbindung in RaceHubOS trennen und den USB-TTL-Adapter von der CU entfernen.
+2. CU und ESP32 einschalten und den erfolgreichen UART-Firmwaretest kontrollieren.
+3. RaceHubOS starten und im Browser öffnen (standardmäßig http://localhost:3000).
+4. Unter **Einstellungen → Control Unit** nach Geräten suchen.
+5. Den BLE-Eintrag **Control Unit** (gesendeter BLE-Name: `Control_Unit`) auswählen und verbinden.
+6. Im ESP32-Monitor sollte `[BLE] Client connected.` erscheinen.
+7. Fahrer und Fahrzeuge zuordnen und ein freies Training starten. Nach der Referenzdurchfahrt werden die Rundenzeiten in RaceHubOS erfasst.
+
+Eine manuelle Bluetooth-Kopplung ist nicht erforderlich. Der Adapter ist für einen BLE-Client gleichzeitig vorgesehen. Schließe eine bestehende Verbindung zu einer Scanner-App, bevor RaceHubOS zugreift.
+
+### ⚠️ Wichtig für Ubuntu / Linux
+
+In unserem Test wurde der ESP32 von Smartphone und `bluetoothctl` erkannt, aber RaceHubOS konnte ihn zunächst nicht finden. Die Ursache war fehlende Bluetooth-Berechtigung für die Node.js-Bibliothek `@abandonware/noble`:
+
+```text
+noble warning: adapter state unauthorized
+```
+
+Prüfe zunächst Bluetooth und die Berechtigung:
+
+```bash
+bluetoothctl show
+rfkill list bluetooth
+getcap "$(readlink -f "$(command -v node)")"
+```
+
+Wenn die genannte Fehlermeldung auftritt und `getcap` keine bereits gesetzten Capabilities anzeigt, beende RaceHubOS und setze die von Noble dokumentierte Linux-Capability. `setcap` ist unter Ubuntu im Paket `libcap2-bin` enthalten.
+
+```bash
+sudo setcap cap_net_raw+eip "$(readlink -f "$(command -v node)")"
+getcap "$(readlink -f "$(command -v node)")"
+```
+
+Die Ausgabe sollte den Node.js-Pfad und `cap_net_raw=eip` enthalten. Anschließend aus dem RaceHubOS-Projektordner als normaler Benutzer starten:
+
+```bash
+NOBLE_HCI_DEVICE_ID=0 NOBLE_REPORT_ALL_HCI_EVENTS=1 npm start
+```
+
+`0` entspricht `hci0`; bei mehreren Bluetooth-Adaptern gegebenenfalls anpassen. Dieser Startweg war mit unserem Aufbau erfolgreich.
+
+**Sicherheit:** `cap_net_raw` gilt für alle Programme, die diese Node.js-Binärdatei nutzen, und erlaubt auch Raw-Sockets außerhalb von Bluetooth. Nur bei vertrauenswürdigem Code setzen und bestehende Capabilities nicht blind überschreiben. RaceHubOS nicht als Root starten. Falls zuvor keine anderen Capabilities gesetzt waren, lässt sich die neu erteilte Berechtigung mit `sudo setcap -r "$(readlink -f "$(command -v node)")"` wieder entfernen.
+
+## 🧩 BLE- und Protokolldetails
+
+| GATT-Parameter | Wert |
+| --- | --- |
+| Local Name | `Control_Unit` |
+| Service UUID | `39df7777-b1b4-b90b-57f1-7144ae4e4a6a` |
+| Write / Write Without Response | `39df8888-b1b4-b90b-57f1-7144ae4e4a6a` |
+| Notify | `39df9999-b1b4-b90b-57f1-7144ae4e4a6a` |
+| CCCD | `0x2902` |
+
+RaceHubOS sendet die logischen Befehlsdaten per GATT-Write. Die Bridge stellt die UART-Start-/Endzeichen (`0x22` und `0x24`) wieder her, sendet den Befehl über UART2, verarbeitet die Antwort und liefert das Antworttelegramm mit Befehlskennung ohne UART-Endzeichen per BLE-Notification zurück.
+
+Befehle werden über eine begrenzte Queue verarbeitet. Die Firmware akzeptiert unterstützte normale Rennbefehle und keine CU-Firmwareupdate-Befehle. Ungültige Telegramme und nicht unterstützte Befehle werden verworfen. Es werden keine falschen Antworten erzeugt, wenn die CU nicht antwortet.
+
+V2 prüft die Abschlussereignisse der GAP-Operationen für Advertising-Daten, Scan-Response und Werbestart. Status `0` zeigt die erfolgreiche jeweilige Controller-Operation an; der tatsächliche Funkempfang muss mit einem Scanner überprüft werden.
+
+## 🔍 Fehlersuche
+
+| Problem | Lösung |
+| --- | --- |
+| `No valid firmware reply; RX bytes: 0` | CU einschalten, GPIO25/26, gekreuzte TX/RX-Verbindung, Masse und Pegel prüfen; `v` eingeben |
+| UART empfängt Bytes, aber keine gültige Version | Richtigen Signalpegel, 19200 Baud/8N1 und Verkabelung überprüfen |
+| ESP32 sendet, aber ist nicht in normalen Handy-Bluetooth-Einstellungen sichtbar | Eine BLE-Scanner-App wie nRF Connect for Mobile verwenden |
+| Smartphone findet den ESP32, RaceHubOS nicht | Noble-Berechtigung, HCI-Adapter und Gerätekennung prüfen |
+| Advertising `FAILED` oder `TIMEOUT` | Serielle GAP-Fehlerausgabe sowie Boardtyp und Stromversorgung kontrollieren; EN-Reset |
+| BLE verbunden, CU-Kommandos laufen in Timeouts | BLE trennen, mit `v` die UART-Kommunikation testen; ggf. ausführliches Polling-Log aktivieren |
+| Upload schlägt fehl | USB-Datenkabel, Port und serielle Rechte prüfen; ggf. beim Upload BOOT-Taste verwenden |
+
+Ubuntu-BLE-Test im Terminal (RaceHubOS-Scan vorher beenden):
+
+```bash
+bluetoothctl --timeout 15 scan le
+bluetoothctl devices
+```
+
+Nach `Control_Unit` bzw. der MAC-Adresse aus dem ESP32-Monitor suchen. Falls der ESP32 nirgends gefunden wird, die CU und den Levelshifter vollständig abtrennen und den ESP32 allein über USB testen. Die BLE-Initialisierung läuft auch dann, wenn die CU nicht auf die Versionsabfrage antwortet.
+
+## 📁 Projektstruktur
+
+```text
+Carrera-ESP32-BLE-Bridge/
+├── README.md
+├── platformio.ini             # Board, Framework, UART-Pins und Build-Flags
+├── src/
+│   └── main.cpp               # BLE-Server, UART2, Queue und Diagnose
+├── include/
+│   └── bridge_protocol.h      # UART-Framing, Prüfsummen und Streamdecoder
+└── tests/
+    └── protocol_test.cpp       # Hostseitige Protokolltests
+```
+
+## 🧪 Tests und Kompatibilität
+
+Der Build mit PlatformIO Core 6.2.0 und `espressif32@6.10.0` wurde erfolgreich abgeschlossen. Statischer RAM: 39.132 Byte (11,9 %); Flash: 1.131.045 Byte (86,3 % der Standard-App-Partition). Die C++-Tests für Telegrammrahmen, Prüfsummen, ACKs und fragmentierte Antworten wurden bestanden.
+
+Host-Test unter Linux mit `g++`, aus dem Firmwareprojektordner:
+
+```bash
+g++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/protocol_test.cpp -o protocol_test
+./protocol_test
+```
+
+Die V2-Firmware wurde anschließend mit echter Carrera-CU 30352 und RaceHubOS erfolgreich per Bluetooth verbunden. Andere ESP32-Varianten (z. B. S3, C3), andere Rennsoftware und weitere CU-Versionen sind noch nicht verifiziert.
+
+## 🔐 Sicherheit und Grenzen
+
+Die Bridge ist kein offizieller Carrera AppConnect-Adapter. In Version 2 gibt es keine individuelle BLE-Authentifizierung und keinen automatischen Fahrzeugstopp bei Verbindungsverlust. Nur im vertrauenswürdigen Umfeld betreiben und bei Nichtgebrauch ausschalten. Erste Tests mit freier Strecke, losgelassenen Gasreglern und jederzeit erreichbarer physischer CU durchführen.
+
+Keine CU-Firmwareupdates über die Bridge durchführen. Für Stromversorgung aus der Bahn wäre eine separate, geeignete und abgesicherte Versorgungsschaltung nötig; die aktuelle USB-Versorgung kann getrennt bleiben.
+
+## 🔭 Ideen für weitere Versionen
+
+- [ ] 3D-gedrucktes Gehäuse für ESP32 und Levelshifter
+- [ ] Status-LEDs für UART und BLE
+- [ ] Geeignete integrierte Spannungsversorgung mit Schutzbeschaltung
+- [ ] Weitere Hardware- und Software-Kompatibilitätstests
+
+## 🙏 Credits und Referenzen
+
+- [RaceHubOS – Anselme Schneider und Romain Danna](https://github.com/AnselmeSDR/RaceHubOS) — Rennmanagement und dokumentierte BLE-Schnittstelle
+- [carreralib – Thomas Kemmer](https://github.com/tkem/carreralib) — technische Referenz für das Carrera-Protokoll
+- [PC-UNIT-Schnittstelle – Redlich Electronics](https://www.redlichelectronics.de/pc-unit.html)
+- [PlatformIO](https://platformio.org/) und [Arduino-ESP32](https://github.com/espressif/arduino-esp32) — Toolchain und Framework
+- [Noble](https://github.com/abandonware/noble) — Bluetooth-Bibliothek auf dem RaceHubOS-PC
+
+## 📄 Lizenz
+
+Für die eigenständige ESP32-Firmware ist in den vorliegenden Projektdateien noch keine ausdrückliche Lizenz festgelegt. Vor einer öffentlichen Weiterverteilung bitte eine passende `LICENSE`-Datei ergänzen. Das separate RaceHubOS-Projekt steht unter AGPL-3.0-or-later; die Lizenz- und Urheberrechtshinweise verwendeter Bibliotheken bleiben zu beachten.
+
+Dieses Projekt steht in keiner offiziellen Verbindung zu Carrera. Die Markenbezeichnungen dienen ausschließlich der Beschreibung der Kompatibilität.
+
+**Viel Spaß beim kabellosen Slotcar-Racing! 🏎️🏁**
