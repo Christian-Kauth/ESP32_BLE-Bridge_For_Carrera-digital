@@ -29,21 +29,21 @@ Die eigentliche Rennverwaltung, Rundenzeitberechnung, Speicherung und Anzeige ü
 ### Finished BLE Bridge
 
 <p align="center">
-  <img src="docs/images/Closed.webp" width="42%" alt="Finished ESP32 BLE Bridge">
-  <img src="docs/images/Connected.webp" width="42%" alt="BLE Bridge connected to Carrera Control Unit">
+  <img src="docs/images/Closed.jpg" width="42%" alt="Finished ESP32 BLE Bridge">
+  <img src="docs/images/Connected.jpg" width="42%" alt="BLE Bridge connected to Carrera Control Unit">
 </p>
 
 ### Internal Electronics & Assembly
 
 <p align="center">
-  <img src="docs/images/Circuit.webp" width="42%" alt="Internal electronics and wiring">
-  <img src="docs/images/Assembled.webp" width="42%" alt="Assembled ESP32 inside the enclosure">
+  <img src="docs/images/Circuit.jpg" width="42%" alt="Internal electronics and wiring">
+  <img src="docs/images/Assembled.jpg" width="42%" alt="Assembled ESP32 inside the enclosure">
 </p>
 
 ### 3D-Printed PC-UNIT Connector
 
 <p align="center">
-  <img src="docs/images/3D-Printed-Plug.webp" width="40%" alt="Custom 3D-printed Carrera connector">
+  <img src="docs/images/3D-Printed-Plug.jpg" width="40%" alt="Custom 3D-printed Carrera connector">
 </p>
 
 ## 🔧 Benötigte Hardware
