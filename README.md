@@ -46,6 +46,20 @@ Die eigentliche Rennverwaltung, Rundenzeitberechnung, Speicherung und Anzeige ü
   <img src="docs/images/3D-Printed-Plug.jpg" width="40%" alt="Custom 3D-printed Carrera connector">
 </p>
 
+## 🖨️ 3D-Druckdateien
+
+Das Projekt verfügt über ein 3D-gedrucktes Gehäuse sowie
+einen selbst gefertigten Stecker für die Carrera PC-UNIT-Schnittstelle.
+
+### STL-Dateien
+
+| Bauteil | Datei |
+| --- | --- |
+| Gehäuse | [obj_2_Box.stl](hardware/stl/obj_2_Box.stlobj_2_Box.stl) |
+| Gehäusedeckel | [obj_3_Lid.stl](hardware/stl/obj_3_Lid.stl) |
+| PC-UNIT-Stecker | [PS2-Stecker.stl](hardware/stl/PS2-Stecker.stl) |
+| Steckerhülse | [PS2-Hülse.stl](hardware/stl/PS2-H%C3%BClse.stl) |
+
 ## 🔧 Benötigte Hardware
 
 | Bauteil | Beschreibung |
