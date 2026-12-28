@@ -24,6 +24,28 @@ Die Versionshistorie und Änderungen zur vorherigen Version findest du im [CHANG
 
 Die eigentliche Rennverwaltung, Rundenzeitberechnung, Speicherung und Anzeige übernimmt RaceHubOS. Die Firmware ist eine Kommunikations-Bridge, kein eigenständiges Rennmanagementsystem.
 
+## 📸 Hardware Gallery
+
+### Finished BLE Bridge
+
+<p align="center">
+  <img src="docs/images/Closed.webp" width="42%" alt="Finished ESP32 BLE Bridge">
+  <img src="docs/images/Connected.webp" width="42%" alt="BLE Bridge connected to Carrera Control Unit">
+</p>
+
+### Internal Electronics & Assembly
+
+<p align="center">
+  <img src="docs/images/Circuit.webp" width="42%" alt="Internal electronics and wiring">
+  <img src="docs/images/Assembled.webp" width="42%" alt="Assembled ESP32 inside the enclosure">
+</p>
+
+### 3D-Printed PC-UNIT Connector
+
+<p align="center">
+  <img src="docs/images/3D-Printed-Plug.webp" width="40%" alt="Custom 3D-printed Carrera connector">
+</p>
+
 ## 🔧 Benötigte Hardware
 
 | Bauteil | Beschreibung |
