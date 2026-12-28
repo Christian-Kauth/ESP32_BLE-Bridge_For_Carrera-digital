@@ -10,6 +10,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include "bridge_protocol.h"
+#include "status_led.h"
 
 #ifndef CARRERA_RX_PIN
 #define CARRERA_RX_PIN 25
@@ -57,6 +58,15 @@ uint32_t restartAt = 0;
 uint8_t expected = 0;
 bool waiting = false;
 bool restartAdvertising = false;
+// LED state is owned by the Arduino task. BLE callbacks only update the
+// existing atomic connection state; the LED never writes from a callback.
+bool firmwareValid = false;
+bool advertisingReady = false;
+statusled::Pattern ledPattern;
+
+void updateStatusLed() {
+  statusled::show(ledPattern.update(millis(), firmwareValid, advertisingReady, connected.load()));
+}
 
 void printBytes(const char* label, const uint8_t* bytes, size_t length) {
   Serial.print(label);
@@ -84,6 +94,8 @@ bool sendUart(const carrera::Message& command) {
 // Read-only standalone firmware check. No racing or configuration commands
 // are issued automatically, even if the BLE client is not connected.
 void probeFirmware() {
+  firmwareValid = false;
+  updateStatusLed();
   clearUartInput();
   carrera::Message cmd{};
   cmd.bytes[0] = '0';
@@ -101,11 +113,14 @@ void probeFirmware() {
       if (byte < 0) break;
       ++received;
       if (decoder.feed(static_cast<uint8_t>(byte), reply) && carrera::validReply(reply, '0')) {
+        firmwareValid = true;
         Serial.printf("[CU] Firmware: %c%c%c%c (UART OK)\n",
                       reply.bytes[1], reply.bytes[2], reply.bytes[3], reply.bytes[4]);
+        updateStatusLed();
         return;
       }
     }
+    updateStatusLed();
     delay(1);
   }
   Serial.printf("[CU] No valid firmware reply; RX bytes: %u. Check RX/TX, GND, levels, power.\n", received);
@@ -167,7 +182,10 @@ bool checkGapResult(const char* operation, esp_err_t queued, std::atomic<int>& r
     return false;
   }
   const uint32_t started = millis();
-  while (result.load() < 0 && millis() - started < kGapTimeoutMs) delay(2);
+  while (result.load() < 0 && millis() - started < kGapTimeoutMs) {
+    updateStatusLed();
+    delay(2);
+  }
   const int status = result.load();
   if (status != ESP_BT_STATUS_SUCCESS) {
     if (status < 0) Serial.printf("[BLE] %s completion TIMEOUT\n", operation);
@@ -213,10 +231,13 @@ bool configureAdvertising() {
 }
 
 bool startAdvertisingConfirmed() {
+  advertisingReady = false;
   if (!advertisingConfigured) return false;
   advStartStatus.store(-1);
   const esp_err_t request = esp_ble_gap_start_advertising(&advertisingParams);
   if (!checkGapResult("Advertising START", request, advStartStatus)) return false;
+  advertisingReady = true;
+  updateStatusLed();
   Serial.printf("[BLE] Advertising CONFIRMED: %s | MAC %s\n", kName, BLEDevice::getAddress().toString().c_str());
   return true;
 }
@@ -256,6 +277,8 @@ void updateConnection() {
   if (epoch != activeEpoch) {
     activeEpoch = epoch;
     waiting = false;
+    advertisingReady = false;
+    ledPattern.clearActivity();
     clearUartInput();
 
     if (connected.load()) {
@@ -288,6 +311,8 @@ void receiveUart() {
     if (BRIDGE_VERBOSE_POLL || expected != '?') {
       printBytes("[CU RX] ", reply.bytes, reply.size);
     }
+    if (expected == '0') firmwareValid = true;
+    ledPattern.noteActivity(millis());
     // IMPORTANT: the BLE notification contains the full UART reply body,
     // including the command byte, WITHOUT the UART $/# delimiter.
     // RaceHubOS passes this form unchanged to its existing protocol parser.
@@ -298,6 +323,7 @@ void receiveUart() {
   }
   if (waiting && millis() - sentAt >= kResponseTimeoutMs) {
     Serial.printf("[CU] Timeout waiting for '%c'\n", expected);
+    if (expected == '0') firmwareValid = false;
     waiting = false;
     decoder.reset();
   }
@@ -313,7 +339,11 @@ void dispatchCommand() {
     expected = item.message.bytes[0];
     sentAt = millis();
     waiting = sendUart(item.message);
-    if (!waiting) Serial.println("[CU] UART write failed.");
+    if (waiting) ledPattern.noteActivity(millis());
+    else {
+      if (expected == '0') firmwareValid = false;
+      Serial.println("[CU] UART write failed.");
+    }
     break;
   }
 }
@@ -321,8 +351,10 @@ void dispatchCommand() {
 
 void setup() {
   Serial.begin(115200);
+  Serial.println("\n=== Carrera ESP32 BLE-UART bridge v3 ===");
+  statusled::begin();
+  updateStatusLed();
   delay(300);
-  Serial.println("\n=== Carrera ESP32 BLE-UART bridge v2 ===");
   Serial.printf("[UART] %lu baud, 8N1, RX GPIO%d, TX GPIO%d\n",
                 static_cast<unsigned long>(kCuBaud), CARRERA_RX_PIN, CARRERA_TX_PIN);
   Serial.println("[USB] Type v to recheck CU firmware (BLE disconnected); a for BLE status.");
@@ -330,11 +362,15 @@ void setup() {
   commands = xQueueCreate(8, sizeof(QueuedCommand));
   if (!commands) {
     Serial.println("[ERROR] Cannot allocate command queue.");
-    while (true) delay(1000);
+    while (true) {
+      updateStatusLed();
+      delay(10);
+    }
   }
   delay(150);
   probeFirmware();
   setupBle();
+  updateStatusLed();
 }
 
 void loop() {
@@ -358,5 +394,6 @@ void loop() {
                     scanResponseStatus.load(), advStartStatus.load());
     }
   }
+  updateStatusLed();
   delay(1);
 }

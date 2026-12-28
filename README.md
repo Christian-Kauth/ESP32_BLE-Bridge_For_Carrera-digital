@@ -1,4 +1,4 @@
-# 🏁 Carrera ESP32 BLE Bridge
+# 🏁 Carrera ESP32 BLE Bridge V3
 
 **DIY Bluetooth Low Energy adapter for Carrera Digital 132/124 and RaceHubOS.**
 
@@ -6,7 +6,9 @@ Ein selbst gebauter, kabelloser Adapter für die Carrera Control Unit (30352). E
 
 Die Firmware stellt die von RaceHubOS erwartete BLE-GATT-Schnittstelle bereit und übersetzt die Kommunikation auf die serielle UART-Schnittstelle der Carrera Control Unit. Ein offizieller Carrera AppConnect-Adapter und eine WLAN-Konfiguration sind dafür nicht erforderlich.
 
-> **Version 2 — erfolgreich getestet:** Physische Carrera Digital 132 Control Unit 30352 (Firmware 8339), ESP32 DevKit V4, RaceHubOS 1.37.0 und Ubuntu 26.04. Digital 124 ist ebenfalls Zielsystem, wurde mit diesem Aufbau aber noch nicht separat getestet.
+> **V3 — neu:** RGBW-Status-LED an GPIO18. V3 wurde kompiliert und die Protokoll- sowie LED-Zustandstests wurden bestanden; ein physischer LED-Test steht noch aus. Die zugrunde liegende V2-BLE-/UART-Verbindung wurde mit Carrera Digital 132 CU 30352 (Firmware 8339), ESP32 DevKit V4, RaceHubOS 1.37.0 und Ubuntu 26.04 erfolgreich getestet. Digital 124 wurde mit diesem Aufbau noch nicht separat getestet.
+
+Die Versionshistorie und Änderungen zur vorherigen Version findest du im [CHANGELOG.md](CHANGELOG.md).
 
 ## ✨ Features
 
@@ -17,6 +19,7 @@ Die Firmware stellt die von RaceHubOS erwartete BLE-GATT-Schnittstelle bereit un
 - Validierung von Versions-, Status- und Timertelegrammen sowie Prüfungen der unterstützten Befehle.
 - Separate Bestätigung der Advertising-Konfiguration und des BLE-Starts.
 - Erneutes Advertising nach Verbindungsverlust.
+- RGBW-NeoPixel für Firmware-, BLE- und Datentransferstatus (GPIO18, Version 3).
 - Kompilierung und Flashen mit VS Code / PlatformIO.
 
 Die eigentliche Rennverwaltung, Rundenzeitberechnung, Speicherung und Anzeige übernimmt RaceHubOS. Die Firmware ist eine Kommunikations-Bridge, kein eigenständiges Rennmanagementsystem.
@@ -31,6 +34,7 @@ Die eigentliche Rennverwaltung, Rundenzeitberechnung, Speicherung und Anzeige ü
 | Verbindungskabel | Verifizierte CU-Signalanschlüsse TX, RX und GND |
 | USB-Datenkabel | Stromversorgung und Programmierung des ESP32 |
 | USB-Netzteil oder Powerbank | Optionale getrennte Versorgung für den kabellosen Betrieb |
+| RGBW-NeoPixel | Ein SK6812-kompatibler 800-kHz-Pixel, standardmäßig GRBW, Data-In GPIO18 |
 
 ## 🔌 Verdrahtung
 
@@ -87,6 +91,28 @@ HV benötigt eine zum CU-Signalpegel passende, geregelte Referenzspannung; LV wi
 | TX | GPIO26 |
 | USB-Serial-Monitor | 115200 Baud |
 
+## 💡 RGBW-Status-LED (V3)
+
+| LED | Zustand |
+| --- | --- |
+| Rot blinkend (500 ms an / 500 ms aus) | Noch keine gültige CU-Firmwareantwort bzw. Versionsabfrage fehlgeschlagen |
+| Blau blinkend (500 ms an / 500 ms aus) | CU-Firmware gültig, BLE-Advertising bestätigt, bereit zur Verbindung |
+| Blau dauerhaft | BLE-Client verbunden, keine aktuelle UART-Aktivität |
+| Blau schnell blinkend (75 ms an / 75 ms aus) | Laufende Befehle oder gültige Antworten im BLE-UART-Datenaustausch |
+
+Rot hat Vorrang. Die LED erlischt kurz, wenn bei gültiger CU-Firmware das Advertising noch nicht bestätigt ist oder nach Verbindungsverlust neu startet. Nach fehlgeschlagener Versionsabfrage `v` bei getrennter BLE-Verbindung senden; auch eine gültige Versionsantwort auf eine RaceHubOS-Abfrage hebt den roten Zustand auf. Die Aktivitätsanzeige bleibt nach einem Paket 300 ms aktiv. Bei kontinuierlichem Polling blinkt sie schnell, ohne dass jedes Paket die Blinkphase neu startet. Ausschließlich der letzte Firmware-Versionsprüfstatus entscheidet über rot; die LED ist kein Fail-Safe für die Bahn.
+
+### NeoPixel-Anschluss
+
+- GPIO18 → DIN (nicht DOUT) des RGBW-Pixels; die Datenleitung bei einem 5-V-Pixel über einen geeigneten 3,3→5-V-Levelshifter und ggf. 330-Ω-Serienwiderstand nahe DIN führen.
+- GND → gemeinsame Masse.
+- VCC an die laut Datenblatt passende geregelte Versorgung, nicht direkt an die CU-Versorgung oder GPIO18.
+- Ein einzelner RGBW-Pixel mit SK6812-kompatiblen Signalzeiten wird vorausgesetzt. Die Weiß-LED bleibt aus.
+
+V3 nutzt die RMT-Hardware des vorhandenen ESP32-Frameworks. Es ist keine zusätzliche NeoPixel-Bibliothek nötig. Die RMT-Ausgabe läuft asynchron und es werden nur Farbänderungen gesendet. Blinkmuster selbst benötigen keine zusätzlichen `delay()`-Aufrufe.
+
+In `platformio.ini` kann `STATUS_LED_BRIGHTNESS` von 1 bis 255 eingestellt werden (Standard 40). Falls Rot und Grün vertauscht sind, `STATUS_LED_GRBW=0` für RGBW statt GRBW versuchen. Bei abweichendem Pixelmodell kann eine andere Farbfolge oder ein anderes Timing erforderlich sein.
+
 ## 🚀 Firmware installieren
 
 1. Dieses GitHub-Repository über **Code → Download ZIP** herunterladen oder mit Git klonen.
@@ -110,6 +136,9 @@ build_flags =
     -D CARRERA_TX_PIN=26
     -D BRIDGE_VERBOSE_POLL=0
     -D CORE_DEBUG_LEVEL=1
+    -D STATUS_LED_PIN=18
+    -D STATUS_LED_BRIGHTNESS=40
+    -D STATUS_LED_GRBW=1
 ```
 
 Die Bibliotheken für Bluetooth LE sind im verwendeten Arduino-ESP32-Framework enthalten. Es wird keine zusätzliche BLE-Bibliothek benötigt. Die Plattformversion ist für einen reproduzierbaren Build festgelegt.
@@ -127,7 +156,8 @@ pio device monitor -b 115200
 ## 📋 Beispielausgabe im Serial Monitor
 
 ```text
-=== Carrera ESP32 BLE-UART bridge v2 ===
+=== Carrera ESP32 BLE-UART bridge v3 ===
+[LED] RGBW status pixel on GPIO18 (GRBW, brightness 40)
 [UART] 19200 baud, 8N1, RX GPIO25, TX GPIO26
 [USB] Type v to recheck CU firmware (BLE disconnected); a for BLE status.
 [CU TX] "0$
@@ -210,7 +240,7 @@ RaceHubOS sendet die logischen Befehlsdaten per GATT-Write. Die Bridge stellt di
 
 Befehle werden über eine begrenzte Queue verarbeitet. Die Firmware akzeptiert unterstützte normale Rennbefehle und keine CU-Firmwareupdate-Befehle. Ungültige Telegramme und nicht unterstützte Befehle werden verworfen. Es werden keine falschen Antworten erzeugt, wenn die CU nicht antwortet.
 
-V2 prüft die Abschlussereignisse der GAP-Operationen für Advertising-Daten, Scan-Response und Werbestart. Status `0` zeigt die erfolgreiche jeweilige Controller-Operation an; der tatsächliche Funkempfang muss mit einem Scanner überprüft werden.
+Seit V2 prüft die Bridge die Abschlussereignisse der GAP-Operationen für Advertising-Daten, Scan-Response und Werbestart. Status `0` zeigt die erfolgreiche jeweilige Controller-Operation an; der tatsächliche Funkempfang muss mit einem Scanner überprüft werden.
 
 ## 🔍 Fehlersuche
 
@@ -222,6 +252,8 @@ V2 prüft die Abschlussereignisse der GAP-Operationen für Advertising-Daten, Sc
 | Smartphone findet den ESP32, RaceHubOS nicht | Noble-Berechtigung, HCI-Adapter und Gerätekennung prüfen |
 | Advertising `FAILED` oder `TIMEOUT` | Serielle GAP-Fehlerausgabe sowie Boardtyp und Stromversorgung kontrollieren; EN-Reset |
 | BLE verbunden, CU-Kommandos laufen in Timeouts | BLE trennen, mit `v` die UART-Kommunikation testen; ggf. ausführliches Polling-Log aktivieren |
+| LED zeigt falsche Farben | GRBW/RGBW-Farbfolge und Pixeltyp prüfen |
+| LED bleibt aus | DIN, gemeinsame Masse, geregelte Pixelversorgung, Pegelwandler und `[LED]`-Log prüfen |
 | Upload schlägt fehl | USB-Datenkabel, Port und serielle Rechte prüfen; ggf. beim Upload BOOT-Taste verwenden |
 
 Ubuntu-BLE-Test im Terminal (RaceHubOS-Scan vorher beenden):
@@ -238,38 +270,45 @@ Nach `Control_Unit` bzw. der MAC-Adresse aus dem ESP32-Monitor suchen. Falls der
 ```text
 Carrera-ESP32-BLE-Bridge/
 ├── README.md
+├── CHANGELOG.md               # Versionshistorie und Release Notes
 ├── platformio.ini             # Board, Framework, UART-Pins und Build-Flags
 ├── src/
-│   └── main.cpp               # BLE-Server, UART2, Queue und Diagnose
+│   ├── main.cpp               # BLE-Server, UART2, Queue und Diagnose
+│   └── status_led.cpp         # Asynchroner RMT-RGBW-Treiber
 ├── include/
-│   └── bridge_protocol.h      # UART-Framing, Prüfsummen und Streamdecoder
+│   ├── bridge_protocol.h      # UART-Framing, Prüfsummen und Streamdecoder
+│   ├── status_led.h           # RGBW-Treiber-Schnittstelle
+│   └── status_led_pattern.h   # Nicht blockierende LED-Zustandslogik
 └── tests/
-    └── protocol_test.cpp       # Hostseitige Protokolltests
+    ├── protocol_test.cpp      # Hostseitige Protokolltests
+    └── status_led_test.cpp    # LED-Muster-, Aktivitäts- und Überlauftests
 ```
 
 ## 🧪 Tests und Kompatibilität
 
-Der Build mit PlatformIO Core 6.2.0 und `espressif32@6.10.0` wurde erfolgreich abgeschlossen. Statischer RAM: 39.132 Byte (11,9 %); Flash: 1.131.045 Byte (86,3 % der Standard-App-Partition). Die C++-Tests für Telegrammrahmen, Prüfsummen, ACKs und fragmentierte Antworten wurden bestanden.
+Der Build mit PlatformIO Core 6.2.0 und `espressif32@6.10.0` wurde erfolgreich abgeschlossen. Statischer RAM der V3: 39.404 Byte (12,0 %); Flash: 1.138.565 Byte (86,9 % der Standard-App-Partition). Die C++-Tests für Telegrammrahmen, Prüfsummen, ACKs, fragmentierte Antworten sowie die LED-Zustandslogik wurden bestanden.
 
 Host-Test unter Linux mit `g++`, aus dem Firmwareprojektordner:
 
 ```bash
 g++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/protocol_test.cpp -o protocol_test
 ./protocol_test
+g++ -std=c++11 -Wall -Wextra -Werror -Iinclude tests/status_led_test.cpp -o status_led_test
+./status_led_test
 ```
 
-Die V2-Firmware wurde anschließend mit echter Carrera-CU 30352 und RaceHubOS erfolgreich per Bluetooth verbunden. Andere ESP32-Varianten (z. B. S3, C3), andere Rennsoftware und weitere CU-Versionen sind noch nicht verifiziert.
+Die V2-Firmware wurde mit echter Carrera-CU 30352 und RaceHubOS erfolgreich per Bluetooth verbunden. V3 baut auf derselben BLE-/UART-Logik auf; die RGBW-LED muss noch am realen Aufbau getestet werden. Andere ESP32-Varianten (z. B. S3, C3), andere Rennsoftware und weitere CU-Versionen sind noch nicht verifiziert.
 
 ## 🔐 Sicherheit und Grenzen
 
-Die Bridge ist kein offizieller Carrera AppConnect-Adapter. In Version 2 gibt es keine individuelle BLE-Authentifizierung und keinen automatischen Fahrzeugstopp bei Verbindungsverlust. Nur im vertrauenswürdigen Umfeld betreiben und bei Nichtgebrauch ausschalten. Erste Tests mit freier Strecke, losgelassenen Gasreglern und jederzeit erreichbarer physischer CU durchführen.
+Die Bridge ist kein offizieller Carrera AppConnect-Adapter. Auch in Version 3 gibt es keine individuelle BLE-Authentifizierung und keinen automatischen Fahrzeugstopp bei Verbindungsverlust. Nur im vertrauenswürdigen Umfeld betreiben und bei Nichtgebrauch ausschalten. Erste Tests mit freier Strecke, losgelassenen Gasreglern und jederzeit erreichbarer physischer CU durchführen.
 
 Keine CU-Firmwareupdates über die Bridge durchführen. Für Stromversorgung aus der Bahn wäre eine separate, geeignete und abgesicherte Versorgungsschaltung nötig; die aktuelle USB-Versorgung kann getrennt bleiben.
 
 ## 🔭 Ideen für weitere Versionen
 
 - [ ] 3D-gedrucktes Gehäuse für ESP32 und Levelshifter
-- [ ] Status-LEDs für UART und BLE
+- [x] RGBW-Status-LED für UART und BLE an GPIO18
 - [ ] Geeignete integrierte Spannungsversorgung mit Schutzbeschaltung
 - [ ] Weitere Hardware- und Software-Kompatibilitätstests
 
@@ -280,6 +319,7 @@ Keine CU-Firmwareupdates über die Bridge durchführen. Für Stromversorgung aus
 - [PC-UNIT-Schnittstelle – Redlich Electronics](https://www.redlichelectronics.de/pc-unit.html)
 - [PlatformIO](https://platformio.org/) und [Arduino-ESP32](https://github.com/espressif/arduino-esp32) — Toolchain und Framework
 - [Noble](https://github.com/abandonware/noble) — Bluetooth-Bibliothek auf dem RaceHubOS-PC
+- [ESP-IDF RMT](https://docs.espressif.com/projects/esp-idf/en/v4.4.6/esp32/api-reference/peripherals/rmt.html) und [NeoPixel-Hardwarehinweise](https://learn.adafruit.com/adafruit-neopixel-uberguide/best-practices/)
 
 ## 📄 Lizenz
 
